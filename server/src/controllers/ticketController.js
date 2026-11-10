@@ -1,6 +1,8 @@
 import { Ticket } from '../models/Ticket.js';
 import { Project } from '../models/Project.js';
 import { Comment } from '../models/Comment.js';
+import { isDbConnected } from '../config/db.js';
+import { inMemoryStore } from '../config/inMemoryStore.js';
 
 // @desc    Get all tickets with filters & search
 // @route   GET /api/tickets
@@ -9,27 +11,21 @@ export const getTickets = async (req, res, next) => {
   try {
     const { projectId, status, priority, assignee, search, type } = req.query;
 
+    if (!isDbConnected()) {
+      const tickets = inMemoryStore.getTickets({ projectId, status, priority, assignee, search, type });
+      return res.status(200).json({
+        success: true,
+        count: tickets.length,
+        tickets,
+      });
+    }
+
     let filter = {};
-
-    if (projectId) {
-      filter.project = projectId;
-    }
-
-    if (status) {
-      filter.status = status;
-    }
-
-    if (priority) {
-      filter.priority = priority;
-    }
-
-    if (type) {
-      filter.type = type;
-    }
-
-    if (assignee) {
-      filter.assignee = assignee === 'unassigned' ? null : assignee;
-    }
+    if (projectId) filter.project = projectId;
+    if (status) filter.status = status;
+    if (priority) filter.priority = priority;
+    if (type) filter.type = type;
+    if (assignee) filter.assignee = assignee === 'unassigned' ? null : assignee;
 
     if (search) {
       filter.$or = [
@@ -60,6 +56,12 @@ export const getTickets = async (req, res, next) => {
 // @access  Private
 export const getTicketById = async (req, res, next) => {
   try {
+    if (!isDbConnected()) {
+      const ticket = inMemoryStore.getTicketById(req.params.id);
+      if (!ticket) return res.status(404).json({ success: false, message: 'Ticket not found' });
+      return res.status(200).json({ success: true, ticket });
+    }
+
     const ticket = await Ticket.findById(req.params.id)
       .populate('assignee', 'name email role')
       .populate('reporter', 'name email role')
@@ -108,16 +110,25 @@ export const createTicket = async (req, res, next) => {
       });
     }
 
+    if (!isDbConnected()) {
+      const ticket = inMemoryStore.createTicket(
+        { title, description, type, priority, status, projectId, assignee, tags },
+        req.user
+      );
+      return res.status(201).json({
+        success: true,
+        ticket,
+      });
+    }
+
     const project = await Project.findById(projectId);
     if (!project) {
       return res.status(404).json({ success: false, message: 'Project not found' });
     }
 
-    // Generate unique project-scoped key: e.g. PROJ-101
     const ticketCount = await Ticket.countDocuments({ project: projectId });
     const key = `${project.key}-${ticketCount + 1}`;
 
-    // Calculate max order in status column
     const highestOrderTicket = await Ticket.findOne({
       project: projectId,
       status,
@@ -157,6 +168,12 @@ export const createTicket = async (req, res, next) => {
 // @access  Private
 export const updateTicket = async (req, res, next) => {
   try {
+    if (!isDbConnected()) {
+      const ticket = inMemoryStore.updateTicket(req.params.id, req.body);
+      if (!ticket) return res.status(404).json({ success: false, message: 'Ticket not found' });
+      return res.status(200).json({ success: true, ticket });
+    }
+
     const {
       title,
       description,
@@ -212,15 +229,19 @@ export const updateTicketStatus = async (req, res, next) => {
       });
     }
 
+    if (!isDbConnected()) {
+      const ticket = inMemoryStore.updateTicketStatus(req.params.id, status, order);
+      if (!ticket) return res.status(404).json({ success: false, message: 'Ticket not found' });
+      return res.status(200).json({ success: true, ticket });
+    }
+
     const ticket = await Ticket.findById(req.params.id);
     if (!ticket) {
       return res.status(404).json({ success: false, message: 'Ticket not found' });
     }
 
     ticket.status = status;
-    if (order !== undefined) {
-      ticket.order = order;
-    }
+    if (order !== undefined) ticket.order = order;
 
     await ticket.save();
 
@@ -243,12 +264,19 @@ export const updateTicketStatus = async (req, res, next) => {
 // @access  Private
 export const deleteTicket = async (req, res, next) => {
   try {
+    if (!isDbConnected()) {
+      inMemoryStore.deleteTicket(req.params.id);
+      return res.status(200).json({
+        success: true,
+        message: 'Ticket deleted successfully',
+      });
+    }
+
     const ticket = await Ticket.findById(req.params.id);
     if (!ticket) {
       return res.status(404).json({ success: false, message: 'Ticket not found' });
     }
 
-    // Delete associated comments
     await Comment.deleteMany({ ticket: ticket._id });
     await ticket.deleteOne();
 

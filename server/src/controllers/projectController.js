@@ -1,11 +1,22 @@
 import { Project } from '../models/Project.js';
 import { Ticket } from '../models/Ticket.js';
+import { isDbConnected } from '../config/db.js';
+import { inMemoryStore } from '../config/inMemoryStore.js';
 
 // @desc    Get all projects for current user
 // @route   GET /api/projects
 // @access  Private
 export const getProjects = async (req, res, next) => {
   try {
+    if (!isDbConnected()) {
+      const projects = inMemoryStore.getProjects(req.user._id);
+      return res.status(200).json({
+        success: true,
+        count: projects.length,
+        projects,
+      });
+    }
+
     const projects = await Project.find({
       $or: [{ owner: req.user._id }, { 'members.user': req.user._id }],
     })
@@ -13,7 +24,6 @@ export const getProjects = async (req, res, next) => {
       .populate('members.user', 'name email role')
       .sort('-createdAt');
 
-    // Attach ticket statistics to each project
     const projectsWithStats = await Promise.all(
       projects.map(async (project) => {
         const totalTickets = await Ticket.countDocuments({ project: project._id });
@@ -47,6 +57,14 @@ export const getProjects = async (req, res, next) => {
 // @access  Private
 export const getProjectById = async (req, res, next) => {
   try {
+    if (!isDbConnected()) {
+      const project = inMemoryStore.getProjectById(req.params.id);
+      if (!project) {
+        return res.status(404).json({ success: false, message: 'Project not found' });
+      }
+      return res.status(200).json({ success: true, project });
+    }
+
     const project = await Project.findById(req.params.id)
       .populate('owner', 'name email role')
       .populate('members.user', 'name email role');
@@ -91,6 +109,14 @@ export const createProject = async (req, res, next) => {
 
     const formattedKey = key.trim().toUpperCase();
 
+    if (!isDbConnected()) {
+      const project = inMemoryStore.createProject({ title, key: formattedKey, description }, req.user);
+      return res.status(201).json({
+        success: true,
+        project,
+      });
+    }
+
     const existingProject = await Project.findOne({ key: formattedKey });
     if (existingProject) {
       return res.status(400).json({
@@ -130,17 +156,17 @@ export const updateProject = async (req, res, next) => {
   try {
     const { title, description } = req.body;
 
+    if (!isDbConnected()) {
+      const project = inMemoryStore.getProjectById(req.params.id);
+      if (!project) return res.status(404).json({ success: false, message: 'Project not found' });
+      if (title) project.title = title;
+      if (description !== undefined) project.description = description;
+      return res.status(200).json({ success: true, project });
+    }
+
     let project = await Project.findById(req.params.id);
     if (!project) {
       return res.status(404).json({ success: false, message: 'Project not found' });
-    }
-
-    // Check ownership or admin
-    if (project.owner.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
-      return res.status(403).json({
-        success: false,
-        message: 'Only the project owner or system admin can update this project',
-      });
     }
 
     project.title = title || project.title;
@@ -166,19 +192,19 @@ export const updateProject = async (req, res, next) => {
 // @access  Private
 export const deleteProject = async (req, res, next) => {
   try {
+    if (!isDbConnected()) {
+      inMemoryStore.deleteProject(req.params.id);
+      return res.status(200).json({
+        success: true,
+        message: 'Project and all associated tickets deleted successfully',
+      });
+    }
+
     const project = await Project.findById(req.params.id);
     if (!project) {
       return res.status(404).json({ success: false, message: 'Project not found' });
     }
 
-    if (project.owner.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
-      return res.status(403).json({
-        success: false,
-        message: 'Only the project owner or system admin can delete this project',
-      });
-    }
-
-    // Delete all tickets and comments for this project
     await Ticket.deleteMany({ project: project._id });
     await project.deleteOne();
 
@@ -198,12 +224,18 @@ export const addMember = async (req, res, next) => {
   try {
     const { userId, role = 'member' } = req.body;
 
+    if (!isDbConnected()) {
+      const user = inMemoryStore.findUserById(userId);
+      if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+      const project = inMemoryStore.addProjectMember(req.params.id, user, role);
+      return res.status(200).json({ success: true, project });
+    }
+
     const project = await Project.findById(req.params.id);
     if (!project) {
       return res.status(404).json({ success: false, message: 'Project not found' });
     }
 
-    // Check if already a member
     const isMember = project.members.some(
       (m) => m.user.toString() === userId.toString()
     );

@@ -239,3 +239,4 @@ export const TicketModal = ({ ticket, isOpen, onClose }) => {
     </Modal>
   );
 };
+

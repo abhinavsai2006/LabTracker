@@ -220,3 +220,4 @@ export const CreateTicketModal = ({ isOpen, onClose }) => {
     </Modal>
   );
 };
+

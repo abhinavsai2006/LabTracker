@@ -1,4 +1,6 @@
 import { User } from '../models/User.js';
+import { isDbConnected } from '../config/db.js';
+import { inMemoryStore } from '../config/inMemoryStore.js';
 
 // @desc    Get all users or search by query
 // @route   GET /api/users
@@ -6,8 +8,17 @@ import { User } from '../models/User.js';
 export const getUsers = async (req, res, next) => {
   try {
     const { search } = req.query;
-    let query = {};
 
+    if (!isDbConnected()) {
+      const users = inMemoryStore.getUsers(search);
+      return res.status(200).json({
+        success: true,
+        count: users.length,
+        users,
+      });
+    }
+
+    let query = {};
     if (search) {
       query = {
         $or: [

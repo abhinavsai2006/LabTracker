@@ -1,11 +1,22 @@
 import { Comment } from '../models/Comment.js';
 import { Ticket } from '../models/Ticket.js';
+import { isDbConnected } from '../config/db.js';
+import { inMemoryStore } from '../config/inMemoryStore.js';
 
 // @desc    Get comments for a ticket
 // @route   GET /api/tickets/:ticketId/comments
 // @access  Private
 export const getComments = async (req, res, next) => {
   try {
+    if (!isDbConnected()) {
+      const comments = inMemoryStore.getComments(req.params.ticketId);
+      return res.status(200).json({
+        success: true,
+        count: comments.length,
+        comments,
+      });
+    }
+
     const comments = await Comment.find({ ticket: req.params.ticketId })
       .populate('author', 'name email role')
       .sort('createdAt');
@@ -31,6 +42,14 @@ export const createComment = async (req, res, next) => {
       return res.status(400).json({
         success: false,
         message: 'Comment content cannot be empty',
+      });
+    }
+
+    if (!isDbConnected()) {
+      const comment = inMemoryStore.createComment(req.params.ticketId, content.trim(), req.user);
+      return res.status(201).json({
+        success: true,
+        comment,
       });
     }
 
@@ -64,6 +83,14 @@ export const createComment = async (req, res, next) => {
 // @access  Private
 export const deleteComment = async (req, res, next) => {
   try {
+    if (!isDbConnected()) {
+      inMemoryStore.deleteComment(req.params.commentId);
+      return res.status(200).json({
+        success: true,
+        message: 'Comment deleted successfully',
+      });
+    }
+
     const comment = await Comment.findById(req.params.commentId);
     if (!comment) {
       return res.status(404).json({ success: false, message: 'Comment not found' });

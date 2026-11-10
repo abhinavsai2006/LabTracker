@@ -17,3 +17,4 @@ router.route('/')
 router.delete('/:commentId', deleteComment);
 
 export default router;
+

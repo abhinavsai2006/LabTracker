@@ -133,3 +133,4 @@ export const CreateProjectModal = ({ isOpen, onClose }) => {
     </Modal>
   );
 };
+

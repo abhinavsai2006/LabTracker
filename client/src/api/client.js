@@ -41,3 +41,4 @@ export const api = {
   patch: (endpoint, body) => apiClient(endpoint, { method: 'PATCH', body }),
   delete: (endpoint) => apiClient(endpoint, { method: 'DELETE' }),
 };
+

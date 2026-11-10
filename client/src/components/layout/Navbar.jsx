@@ -138,3 +138,4 @@ export const Navbar = ({ onOpenCreateTicket, onOpenCreateProject }) => {
     </header>
   );
 };
+

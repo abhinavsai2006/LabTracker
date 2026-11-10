@@ -52,3 +52,4 @@ app.use(errorHandler);
 app.listen(PORT, () => {
   console.log(`🚀 Bug Tracker Server running on port ${PORT} [http://localhost:${PORT}]`);
 });
+

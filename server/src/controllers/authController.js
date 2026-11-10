@@ -1,5 +1,8 @@
 import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
+import { isDbConnected } from '../config/db.js';
+import { inMemoryStore } from '../config/inMemoryStore.js';
+import bcrypt from 'bcryptjs';
 
 const generateToken = (id) => {
   return jwt.sign(
@@ -22,6 +25,28 @@ export const register = async (req, res, next) => {
       return res.status(400).json({
         success: false,
         message: 'Please provide name, email, and password',
+      });
+    }
+
+    if (!isDbConnected()) {
+      const existing = inMemoryStore.findUserByEmail(email);
+      if (existing) {
+        return res.status(400).json({
+          success: false,
+          message: 'A user with this email already exists',
+        });
+      }
+      const user = inMemoryStore.createUser({ name, email, password, role });
+      const token = generateToken(user._id);
+      return res.status(201).json({
+        success: true,
+        token,
+        user: {
+          id: user._id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+        },
       });
     }
 
@@ -71,6 +96,38 @@ export const login = async (req, res, next) => {
       });
     }
 
+    // In-memory mode fallback when MongoDB is not connected
+    if (!isDbConnected()) {
+      const user = inMemoryStore.findUserByEmail(email);
+      if (!user) {
+        return res.status(401).json({
+          success: false,
+          message: 'Invalid credentials',
+        });
+      }
+
+      const isMatch = await bcrypt.compare(password, user.password);
+      if (!isMatch) {
+        return res.status(401).json({
+          success: false,
+          message: 'Invalid credentials',
+        });
+      }
+
+      const token = generateToken(user._id);
+
+      return res.status(200).json({
+        success: true,
+        token,
+        user: {
+          id: user._id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+        },
+      });
+    }
+
     const user = await User.findOne({ email }).select('+password');
     if (!user) {
       return res.status(401).json({
@@ -109,7 +166,20 @@ export const login = async (req, res, next) => {
 // @access  Private
 export const getMe = async (req, res, next) => {
   try {
-    const user = await User.findById(req.user.id);
+    if (!isDbConnected()) {
+      const user = inMemoryStore.findUserById(req.user._id);
+      return res.status(200).json({
+        success: true,
+        user: {
+          id: user._id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+        },
+      });
+    }
+
+    const user = await User.findById(req.user._id);
     res.status(200).json({
       success: true,
       user: {

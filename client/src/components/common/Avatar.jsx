@@ -41,3 +41,4 @@ export const Avatar = ({ name = 'User', size = 'md', className = '' }) => {
     </div>
   );
 };
+

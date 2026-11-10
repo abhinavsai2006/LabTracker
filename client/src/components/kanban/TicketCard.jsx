@@ -112,3 +112,4 @@ export const TicketCard = ({ ticket, onClick, onDragStart }) => {
     </div>
   );
 };
+

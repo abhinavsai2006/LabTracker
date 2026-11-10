@@ -1,5 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
+import { isDbConnected } from '../config/db.js';
+import { inMemoryStore } from '../config/inMemoryStore.js';
 
 export const protect = async (req, res, next) => {
   let token;
@@ -23,6 +25,19 @@ export const protect = async (req, res, next) => {
       token,
       process.env.JWT_SECRET || 'super_secret_jwt_dev_key_jira_clone_2026'
     );
+
+    if (!isDbConnected()) {
+      const user = inMemoryStore.findUserById(decoded.id);
+      if (!user) {
+        return res.status(401).json({
+          success: false,
+          message: 'The user belonging to this token no longer exists',
+        });
+      }
+      req.user = user;
+      return next();
+    }
+
     req.user = await User.findById(decoded.id).select('-password');
 
     if (!req.user) {

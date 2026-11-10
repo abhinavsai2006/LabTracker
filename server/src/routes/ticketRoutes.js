@@ -29,3 +29,4 @@ router.route('/:id')
 router.patch('/:id/status', updateTicketStatus);
 
 export default router;
+

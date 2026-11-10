@@ -95,3 +95,4 @@ All protected endpoints require the header `Authorization: Bearer <token>`.
 - `GET /api/tickets/:ticketId/comments` - List comments for a ticket
 - `POST /api/tickets/:ticketId/comments` - Post a new comment
 - `DELETE /api/tickets/:ticketId/comments/:commentId` - Delete a comment
+
